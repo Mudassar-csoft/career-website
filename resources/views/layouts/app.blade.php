@@ -92,6 +92,14 @@
             color: #173f52;
             font-weight: 700;
         }
+        .lead-honeypot {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            overflow: hidden;
+            clip: rect(1px, 1px, 1px, 1px);
+            white-space: nowrap;
+        }
     </style>
     @stack('styles')
 

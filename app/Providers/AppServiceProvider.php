@@ -7,6 +7,9 @@ use App\Models\Collaborator;
 use App\Models\Faq;
 use App\Models\FaqCategory;
 use App\Models\GalleryCategory;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
@@ -26,6 +29,18 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        RateLimiter::for('lead-submissions', function (Request $request) {
+            if (! $request->filled('lead_type')) {
+                return Limit::none();
+            }
+
+            return [
+                Limit::perMinutes(10, 3)->by('lead-ip:'.$request->ip()),
+                Limit::perHour(8)->by('lead-ip-hour:'.$request->ip()),
+                Limit::perDay(2)->by('lead-email:'.strtolower((string) $request->input('email'))),
+            ];
+        });
+
         $hasAlumniTable = Schema::hasTable('alumni');
         $hasCollaboratorsTable = Schema::hasTable('collaborators');
         $hasFaqTables = Schema::hasTable('faq_categories') && Schema::hasTable('faqs');

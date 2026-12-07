@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Mail\AdmissionConfirmationMail;
+use App\Mail\LeadVerificationMail;
 use App\Models\Subscriber;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -27,7 +28,7 @@ class AdmissionConfirmationMailTest extends TestCase
         $this->assertSame('Start Your Learning Journey with Career Institute', $envelope->subject);
     }
 
-    public function test_it_sends_the_admission_confirmation_for_all_admission_related_forms(): void
+    public function test_it_only_sends_admission_leads_to_ims_after_email_confirmation(): void
     {
         Http::fake(['*' => Http::response([], 200)]);
         Mail::fake();
@@ -39,11 +40,28 @@ class AdmissionConfirmationMailTest extends TestCase
                 'phone' => "0314000000{$index}",
                 'course' => 'Web Development Certification',
                 'lead_type' => $leadType,
+                'company_website' => '',
+                'lead_form_token' => $this->leadFormToken(),
             ]);
 
             $response->assertOk();
         }
 
+        Http::assertNothingSent();
+        Mail::assertSent(LeadVerificationMail::class, 3);
+
+        Mail::sent(LeadVerificationMail::class)->each(function (LeadVerificationMail $mail) {
+            $this->get($mail->confirmationUrl)->assertOk();
+        });
+
         Mail::assertSent(AdmissionConfirmationMail::class, 3);
+    }
+
+    private function leadFormToken(): string
+    {
+        return encrypt(json_encode([
+            'issued_at' => now()->subSeconds(4)->timestamp,
+            'nonce' => str()->random(24),
+        ], JSON_THROW_ON_ERROR));
     }
 }

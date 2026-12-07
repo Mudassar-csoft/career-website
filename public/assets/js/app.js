@@ -162,9 +162,17 @@ document.addEventListener('submit', function (e) {
             });
         })
         .then(function (result) {
-            var message = result.data.message || (result.ok ? 'Thank you!' : 'Something went wrong.');
+            var errors = result.data.errors || {};
+            var firstError = Object.keys(errors).length && errors[Object.keys(errors)[0]].length
+                ? errors[Object.keys(errors)[0]][0]
+                : null;
+            var message = firstError || result.data.message || (result.ok ? 'Thank you!' : 'Something went wrong.');
             if (result.ok) {
                 form.reset();
+            } else if (window.turnstile) {
+                form.querySelectorAll('.cf-turnstile').forEach(function (widget) {
+                    window.turnstile.reset(widget);
+                });
             }
             showLeadFeedback(form, result.ok, message);
         })

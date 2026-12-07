@@ -81,6 +81,7 @@
                         <div class="col-12 text-center mt-4">
                             <button type="submit" class="btn sm-btn">Submit</button>
                         </div>
+                        <x-lead-spam-fields />
                         <input type="hidden" name="source" value="Online Admission Modal">
                         <input type="hidden" name="lead_type" value="admission">
                     </form>
@@ -122,6 +123,7 @@
                         <div class="col-12 text-center mt-4">
                             <button type="submit" class="btn sm-btn">Submit</button>
                         </div>
+                        <x-lead-spam-fields />
                         <input type="hidden" name="source" value="Course Enrollment Modal">
                         <input type="hidden" name="lead_type" value="website_enrollment">
                     </form>
@@ -163,6 +165,7 @@
                         <div class="col-12 text-center mt-4">
                             <button type="submit" class="btn sm-btn">Submit</button>
                         </div>
+                        <x-lead-spam-fields />
                         <input type="hidden" name="source" value="Course Brochure Modal">
                         <input type="hidden" name="lead_type" value="brochure_lead">
                     </form>

@@ -26,7 +26,10 @@ use Illuminate\Support\Facades\Route;
 Route::get('/', [HomeController::class, 'index'])->name('home');
 Route::get('/sitemap.xml', [SitemapController::class, 'index'])->name('sitemap');
 
-Route::post('/subscribe', [SubscriberController::class, 'store'])->name('subscribers.store');
+Route::post('/subscribe', [SubscriberController::class, 'store'])
+    ->middleware('throttle:lead-submissions')
+    ->name('subscribers.store');
+Route::get('/leads/confirm/{token}', [SubscriberController::class, 'confirm'])->name('leads.confirm');
 Route::post('/job-applications', [PublicJobApplicationController::class, 'store'])
     ->middleware('throttle:10,1')
     ->name('job-applications.store');

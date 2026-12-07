@@ -630,6 +630,7 @@
                         <div class="col-12 text-center mt-4">
                             <button type="submit" class="btn sm-btn">Send Message</button>
                         </div>
+                        <x-lead-spam-fields />
                         <input type="hidden" name="source" value="Courses Enroll">
                         <input type="hidden" name="lead_type" value="quick_lead">
                     </form>

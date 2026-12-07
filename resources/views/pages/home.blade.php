@@ -47,6 +47,7 @@
                         <div class="col-12">
                             <button type="submit" class="btn apply-btn">Apply Now</button>
                         </div>
+                        <x-lead-spam-fields />
                         <input type="hidden" name="source" value="Homepage Hero">
                         <input type="hidden" name="lead_type" value="quick_lead">
                     </form>
