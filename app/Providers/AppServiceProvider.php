@@ -34,10 +34,23 @@ class AppServiceProvider extends ServiceProvider
                 return Limit::none();
             }
 
+            $limitResponse = fn (Request $request, array $headers) => response()->json([
+                'message' => 'Please wait a few minutes before submitting another request.',
+            ], 429, $headers);
+
             return [
-                Limit::perMinutes(10, 3)->by('lead-ip:'.$request->ip()),
-                Limit::perHour(8)->by('lead-ip-hour:'.$request->ip()),
-                Limit::perDay(2)->by('lead-email:'.strtolower((string) $request->input('email'))),
+                // Protect the endpoint from rapid automated traffic, including failed submissions.
+                Limit::perMinute(30)->by('lead-v2-attempt-ip:'.$request->ip())->response($limitResponse),
+                // Only accepted requests count against these visitor limits.
+                Limit::perMinutes(10, 8)->by('lead-v2-ip:'.$request->ip())
+                    ->after(fn ($response) => $response->isSuccessful())
+                    ->response($limitResponse),
+                Limit::perHour(20)->by('lead-v2-ip-hour:'.$request->ip())
+                    ->after(fn ($response) => $response->isSuccessful())
+                    ->response($limitResponse),
+                Limit::perDay(3)->by('lead-v2-email:'.strtolower((string) $request->input('email')))
+                    ->after(fn ($response) => $response->isSuccessful())
+                    ->response($limitResponse),
             ];
         });
 
