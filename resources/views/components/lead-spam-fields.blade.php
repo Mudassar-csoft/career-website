@@ -4,14 +4,9 @@
         'issued_at' => $issuedAt,
         'nonce' => \Illuminate\Support\Str::random(24),
     ], JSON_THROW_ON_ERROR));
-    $honeypotId = 'company-website-'.\Illuminate\Support\Str::random(16);
 @endphp
 
 <input type="hidden" name="lead_form_token" value="{{ $formToken }}">
-<div class="lead-honeypot" aria-hidden="true">
-    <label for="{{ $honeypotId }}">Company website</label>
-    <input id="{{ $honeypotId }}" type="text" name="company_website" tabindex="-1" autocomplete="off">
-</div>
 
 @if (config('services.turnstile.enabled') && config('services.turnstile.site_key'))
     @once

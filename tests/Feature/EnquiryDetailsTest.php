@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Mail\LeadNotificationMail;
-use App\Mail\LeadVerificationMail;
 use App\Models\Subscriber;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -17,7 +16,7 @@ class EnquiryDetailsTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_admission_city_is_forwarded_to_ims_only_after_email_confirmation(): void
+    public function test_admission_city_is_forwarded_to_ims_and_emails_are_queued(): void
     {
         Http::fake(['*' => Http::response([], 200)]);
         Mail::fake();
@@ -31,17 +30,8 @@ class EnquiryDetailsTest extends TestCase
             'message' => 'Please share the evening class schedule.',
             'source' => 'Online Admission Modal',
             'lead_type' => 'admission',
-            'company_website' => '',
             'lead_form_token' => $this->leadFormToken(),
         ])->assertOk();
-
-        Http::assertNothingSent();
-        $this->assertDatabaseCount('lead_confirmations', 1);
-        Mail::assertSent(LeadVerificationMail::class);
-
-        /** @var LeadVerificationMail $verificationMail */
-        $verificationMail = Mail::sent(LeadVerificationMail::class)->first();
-        $this->get($verificationMail->confirmationUrl)->assertOk();
 
         Http::assertSent(fn ($request) => $request['city'] === 'Lahore' && $request['type'] === 'Admission');
         $this->assertDatabaseHas('subscribers', [
@@ -49,7 +39,7 @@ class EnquiryDetailsTest extends TestCase
             'city' => 'Lahore',
             'message' => 'Please share the evening class schedule.',
         ]);
-        Mail::assertSent(LeadNotificationMail::class, function ($mail) {
+        Mail::assertQueued(LeadNotificationMail::class, function ($mail) {
             $mail->assertSeeInHtml('Lahore');
             $mail->assertSeeInHtml('Please share the evening class schedule.');
 
@@ -143,25 +133,6 @@ class EnquiryDetailsTest extends TestCase
 
             return true;
         });
-    }
-
-    public function test_leads_with_a_filled_honeypot_are_rejected_before_reaching_ims(): void
-    {
-        Http::fake(['*' => Http::response([], 200)]);
-        Mail::fake();
-
-        $this->postJson(route('subscribers.store'), [
-            'name' => 'Test Student',
-            'email' => 'student@example.com',
-            'phone' => '03140000000',
-            'lead_type' => 'quick_lead',
-            'company_website' => 'https://spam.example',
-            'lead_form_token' => $this->leadFormToken(),
-        ])->assertUnprocessable()->assertJsonValidationErrors('company_website');
-
-        $this->assertDatabaseCount('lead_confirmations', 0);
-        Http::assertNothingSent();
-        Mail::assertNothingSent();
     }
 
     private function leadFormToken(): string

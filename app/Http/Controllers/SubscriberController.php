@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Mail\AdmissionConfirmationMail;
 use App\Mail\CareerCounselingConfirmationMail;
 use App\Mail\LeadNotificationMail;
-use App\Mail\LeadVerificationMail;
 use App\Mail\NewsletterSubscriptionConfirmationMail;
 use App\Models\LeadConfirmation;
 use App\Models\Subscriber;
@@ -52,28 +51,15 @@ class SubscriberController extends Controller
         }
 
         $this->ensureLeadIsHuman($request, $validated);
-        $this->ensureLeadIsNotDuplicate($validated);
-        $failedConfirmation = $this->sendConfirmationLink($request, $validated);
+        $imsResponse = $this->sendToIms($validated);
 
-        if ($failedConfirmation) {
-            $imsResponse = $this->sendToIms($validated);
-
-            if ($imsResponse !== null) {
-                $failedConfirmation->delete();
-
-                throw ValidationException::withMessages(['form' => $imsResponse]);
-            }
-
-            $failedConfirmation->update(['confirmed_at' => now()]);
-            $this->storeSubscriberAndNotify($validated, true);
-
-            return $this->successResponse($request, $this->successMessage($validated['lead_type']));
+        if ($imsResponse !== null) {
+            throw ValidationException::withMessages(['form' => $imsResponse]);
         }
 
-        return $this->successResponse(
-            $request,
-            'Check your email and confirm your request. We will send it to our team only after you confirm.',
-        );
+        $this->storeSubscriberAndNotify($validated, true);
+
+        return $this->successResponse($request, $this->successMessage($validated['lead_type']));
     }
 
     public function confirm(string $token)
@@ -158,7 +144,6 @@ class SubscriberController extends Controller
                 'gender' => ['nullable', 'in:Male,Female'],
                 'lead_type' => ['required', 'in:quick_lead,admission,brochure_lead,website_enrollment'],
                 'lead_form_token' => ['required', 'string', 'max:2048'],
-                'company_website' => ['present', 'nullable', 'string', 'max:0'],
                 'cf-turnstile-response' => ['nullable', 'string', 'max:2048'],
             ]);
         }
@@ -222,65 +207,6 @@ class SubscriberController extends Controller
         }
     }
 
-    private function ensureLeadIsNotDuplicate(array $data): void
-    {
-        $hasRecentConfirmation = LeadConfirmation::query()
-            ->where('confirmed_at', '>=', now()->subDays(7))
-            ->where(function ($query) use ($data) {
-                $query->where('email', $data['email'])->orWhere('phone', $data['phone']);
-            })
-            ->exists();
-
-        if ($hasRecentConfirmation) {
-            throw ValidationException::withMessages([
-                'email' => 'We already received a request with these contact details recently.',
-            ]);
-        }
-
-        $hasPendingConfirmation = LeadConfirmation::query()
-            ->where('email', $data['email'])
-            ->where('phone', $data['phone'])
-            ->where('lead_type', $data['lead_type'])
-            ->whereNull('confirmed_at')
-            ->where('expires_at', '>=', now())
-            ->exists();
-
-        if ($hasPendingConfirmation) {
-            throw ValidationException::withMessages([
-                'email' => 'A confirmation email was already sent. Please check your inbox or wait for it to expire.',
-            ]);
-        }
-    }
-
-    private function sendConfirmationLink(Request $request, array $data): ?LeadConfirmation
-    {
-        $token = Str::random(64);
-        $payload = Arr::except($data, ['company_website', 'lead_form_token', 'cf-turnstile-response']);
-
-        $confirmation = LeadConfirmation::create([
-            'token_hash' => hash('sha256', $token),
-            'email' => $payload['email'],
-            'phone' => $payload['phone'],
-            'lead_type' => $payload['lead_type'],
-            'payload' => $payload,
-            'ip_address' => $request->ip(),
-            'expires_at' => now()->addMinutes(30),
-        ]);
-
-        try {
-            Mail::to($payload['email'])->send(new LeadVerificationMail(
-                $payload['name'],
-                route('leads.confirm', ['token' => $token]),
-            ));
-        } catch (\Throwable $exception) {
-            report($exception);
-
-            return $confirmation;
-        }
-
-        return null;
-    }
-
     private function storeSubscriberAndNotify(array $validated, bool $isImsLead): Subscriber
     {
         $details = Arr::only($validated, ['city', 'message', 'linkedin_url', 'institution', 'qualification']);
@@ -333,14 +259,20 @@ class SubscriberController extends Controller
             ?: config('lead-recipients.default');
 
         try {
-            Mail::to($recipient)->send(new LeadNotificationMail($subscriber, $details));
+            $mailer = Mail::to($recipient);
+
+            if ($isImsLead) {
+                $mailer->queue(new LeadNotificationMail($subscriber, $details));
+            } else {
+                $mailer->send(new LeadNotificationMail($subscriber, $details));
+            }
         } catch (\Throwable $exception) {
             report($exception);
         }
 
         if ($isImsLead && $validated['lead_type'] === 'quick_lead') {
             try {
-                Mail::to($subscriber->email)->send(new CareerCounselingConfirmationMail($subscriber));
+                Mail::to($subscriber->email)->queue(new CareerCounselingConfirmationMail($subscriber));
             } catch (\Throwable $exception) {
                 report($exception);
             }
@@ -348,7 +280,7 @@ class SubscriberController extends Controller
 
         if ($isImsLead && in_array($validated['lead_type'], ['admission', 'brochure_lead', 'website_enrollment'], true)) {
             try {
-                Mail::to($subscriber->email)->send(new AdmissionConfirmationMail(
+                Mail::to($subscriber->email)->queue(new AdmissionConfirmationMail(
                     $subscriber,
                     $validated['course'] ?? null,
                 ));
