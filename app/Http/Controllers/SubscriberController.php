@@ -53,7 +53,22 @@ class SubscriberController extends Controller
 
         $this->ensureLeadIsHuman($request, $validated);
         $this->ensureLeadIsNotDuplicate($validated);
-        $this->sendConfirmationLink($request, $validated);
+        $failedConfirmation = $this->sendConfirmationLink($request, $validated);
+
+        if ($failedConfirmation) {
+            $imsResponse = $this->sendToIms($validated);
+
+            if ($imsResponse !== null) {
+                $failedConfirmation->delete();
+
+                throw ValidationException::withMessages(['form' => $imsResponse]);
+            }
+
+            $failedConfirmation->update(['confirmed_at' => now()]);
+            $this->storeSubscriberAndNotify($validated, true);
+
+            return $this->successResponse($request, $this->successMessage($validated['lead_type']));
+        }
 
         return $this->successResponse(
             $request,
@@ -237,7 +252,7 @@ class SubscriberController extends Controller
         }
     }
 
-    private function sendConfirmationLink(Request $request, array $data): void
+    private function sendConfirmationLink(Request $request, array $data): ?LeadConfirmation
     {
         $token = Str::random(64);
         $payload = Arr::except($data, ['company_website', 'lead_form_token', 'cf-turnstile-response']);
@@ -258,13 +273,12 @@ class SubscriberController extends Controller
                 route('leads.confirm', ['token' => $token]),
             ));
         } catch (\Throwable $exception) {
-            $confirmation->delete();
             report($exception);
 
-            throw ValidationException::withMessages([
-                'email' => 'We could not send the confirmation email. Please try again shortly.',
-            ]);
+            return $confirmation;
         }
+
+        return null;
     }
 
     private function storeSubscriberAndNotify(array $validated, bool $isImsLead): Subscriber
